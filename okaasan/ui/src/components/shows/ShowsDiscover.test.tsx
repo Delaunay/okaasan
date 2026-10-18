@@ -1,5 +1,5 @@
 import { StrictMode } from 'react';
-import { render, waitFor } from '@testing-library/react';
+import { render, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ChakraProvider, createSystem, defaultConfig } from '@chakra-ui/react';
 import { describe, test, expect, beforeEach, vi } from 'vitest';
@@ -98,6 +98,22 @@ describe('ShowsDiscover — cache-on-return', () => {
     getByText('Trending').click();
     await waitFor(() => {
       expect(requestSpy.mock.calls.filter(([u]) => String(u).includes('/shows/discover/trending')).length).toBeGreaterThan(0);
+    });
+  });
+
+  test('picking a language refetches the current category filtered to it', async () => {
+    const requestSpy = vi.spyOn(recipeAPI, 'request').mockImplementation((endpoint: any) => {
+      if (endpoint === '/shows/watched-tmdb-ids') return Promise.resolve({ ids: {} });
+      if (endpoint === '/shows/watchlist') return Promise.resolve([]);
+      return Promise.resolve({ results: [], total_pages: 1 });
+    });
+
+    const { getByText, getByLabelText } = renderDiscover();
+
+    getByText('Top Rated').click();
+    fireEvent.change(getByLabelText('Original language'), { target: { value: 'ko' } });
+    await waitFor(() => {
+      expect(requestSpy.mock.calls.some(([u]) => String(u).includes('/shows/discover/top-rated') && String(u).includes('language=ko'))).toBe(true);
     });
   });
 

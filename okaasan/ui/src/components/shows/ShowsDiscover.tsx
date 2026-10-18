@@ -19,10 +19,37 @@ interface TMDBItem {
   media_type?: string;
   release_date?: string;
   first_air_date?: string;
+  original_language?: string;
 }
 
 type Category = 'trending' | 'popular' | 'top-rated' | 'upcoming' | 'now-playing' | 'search';
 type MediaFilter = 'all' | 'movie' | 'tv';
+
+// Original-language filter ('' = any). Codes are TMDB's ISO 639-1 codes
+// ('cn' is TMDB's code for Cantonese); flags are the language's main country.
+const LANGUAGES: { code: string; label: string; flag: string }[] = [
+  { code: '', label: 'Any Language', flag: '🌐' },
+  { code: 'ko', label: 'Korean', flag: '🇰🇷' },
+  { code: 'ja', label: 'Japanese', flag: '🇯🇵' },
+  { code: 'zh', label: 'Mandarin', flag: '🇨🇳' },
+  { code: 'cn', label: 'Cantonese', flag: '🇭🇰' },
+  { code: 'en', label: 'English', flag: '🇬🇧' },
+  { code: 'fr', label: 'French', flag: '🇫🇷' },
+  { code: 'es', label: 'Spanish', flag: '🇪🇸' },
+  { code: 'de', label: 'German', flag: '🇩🇪' },
+  { code: 'it', label: 'Italian', flag: '🇮🇹' },
+  { code: 'pt', label: 'Portuguese', flag: '🇧🇷' },
+  { code: 'ru', label: 'Russian', flag: '🇷🇺' },
+  { code: 'hi', label: 'Hindi', flag: '🇮🇳' },
+  { code: 'te', label: 'Telugu', flag: '🇮🇳' },
+  { code: 'th', label: 'Thai', flag: '🇹🇭' },
+  { code: 'tr', label: 'Turkish', flag: '🇹🇷' },
+  { code: 'sv', label: 'Swedish', flag: '🇸🇪' },
+  { code: 'da', label: 'Danish', flag: '🇩🇰' },
+  { code: 'no', label: 'Norwegian', flag: '🇳🇴' },
+  { code: 'pl', label: 'Polish', flag: '🇵🇱' },
+  { code: 'fa', label: 'Persian', flag: '🇮🇷' },
+];
 
 const DISCOVER_STATE_KEY = 'shows_discover_state';
 
@@ -30,6 +57,7 @@ interface CachedDiscoverState {
   items: TMDBItem[];
   category: Category;
   mediaFilter: MediaFilter;
+  language?: string;
   searchQuery: string;
   page: number;
   hasMore: boolean;
@@ -58,6 +86,7 @@ const ShowsDiscover: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [category, setCategory] = useState<Category>(() => cachedState?.category ?? 'trending');
   const [mediaFilter, setMediaFilter] = useState<MediaFilter>(() => cachedState?.mediaFilter ?? 'all');
+  const [language, setLanguage] = useState(() => cachedState?.language ?? '');
   const [searchQuery, setSearchQuery] = useState(() => cachedState?.searchQuery ?? '');
   const [page, setPage] = useState(() => cachedState?.page ?? 1);
   const [hasMore, setHasMore] = useState(() => cachedState?.hasMore ?? true);
@@ -68,15 +97,15 @@ const ShowsDiscover: React.FC = () => {
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   // "Trust the cache" for exactly one real transition: as long as the
-  // (category, mediaFilter) hasn't changed since we hydrated, skip
+  // (category, mediaFilter, language) hasn't changed since we hydrated, skip
   // refetching. This is a comparison (not a one-shot flag) so it stays
   // correct under React.StrictMode's dev-mode double-invoke of mount effects
-  // — both invocations see the same category/mediaFilter and both skip.
+  // — both invocations see the same filters and both skip.
   // The moment the user actually changes a filter, hasCachedData flips off
   // for the rest of this mount, so later revisiting the same category still
   // fetches fresh instead of showing stale data from a different filter.
   const hasCachedData = useRef(!!cachedState);
-  const lastFilterRef = useRef<{ category: Category; mediaFilter: MediaFilter }>({ category, mediaFilter });
+  const lastFilterRef = useRef<{ category: Category; mediaFilter: MediaFilter; language: string }>({ category, mediaFilter, language });
 
   const refreshStatus = useCallback(() => {
     recipeAPI.request<{ ids: Record<string, boolean> }>('/shows/watched-tmdb-ids')
@@ -95,7 +124,7 @@ const ShowsDiscover: React.FC = () => {
 
   useEffect(() => { refreshStatus(); }, [refreshStatus]);
 
-  const fetchData = useCallback(async (cat: Category, media: MediaFilter, p: number, query: string, append: boolean) => {
+  const fetchData = useCallback(async (cat: Category, media: MediaFilter, lang: string, p: number, query: string, append: boolean) => {
     if (p === 1) setLoading(true);
     else setLoadingMore(true);
     setError(null);
@@ -121,9 +150,12 @@ const ShowsDiscover: React.FC = () => {
         const mt = media === 'all' ? 'movie' : media;
         endpoint = `/shows/discover/now-playing?media_type=${mt}&page=${p}`;
       }
+      if (lang && cat !== 'search') endpoint += `&language=${lang}`;
 
       const data = await recipeAPI.request<{ results: TMDBItem[]; total_pages?: number }>(endpoint);
-      const results = data.results || [];
+      let results = data.results || [];
+      // TMDB search can't filter by language, so narrow its results here.
+      if (lang && cat === 'search') results = results.filter(r => r.original_language === lang);
       setHasMore(results.length >= 20 && p < (data.total_pages || 999));
 
       if (append) {
@@ -142,8 +174,8 @@ const ShowsDiscover: React.FC = () => {
 
   useEffect(() => {
     const prev = lastFilterRef.current;
-    const sameFilterAsBefore = prev.category === category && prev.mediaFilter === mediaFilter;
-    lastFilterRef.current = { category, mediaFilter };
+    const sameFilterAsBefore = prev.category === category && prev.mediaFilter === mediaFilter && prev.language === language;
+    lastFilterRef.current = { category, mediaFilter, language };
 
     if (hasCachedData.current && sameFilterAsBefore) {
       // Mount (or its StrictMode dev replay) with a cache that already
@@ -153,9 +185,9 @@ const ShowsDiscover: React.FC = () => {
     hasCachedData.current = false;
     setPage(1);
     setHasMore(true);
-    fetchData(category, mediaFilter, 1, searchQuery, false);
+    fetchData(category, mediaFilter, language, 1, searchQuery, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [category, mediaFilter, fetchData]);
+  }, [category, mediaFilter, language, fetchData]);
 
   // Restore scroll position once, right after the cached items render.
   useEffect(() => {
@@ -170,10 +202,10 @@ const ShowsDiscover: React.FC = () => {
   useEffect(() => {
     try {
       sessionStorage.setItem(DISCOVER_STATE_KEY, JSON.stringify({
-        items, category, mediaFilter, searchQuery, page, hasMore, scrollY: window.scrollY,
+        items, category, mediaFilter, language, searchQuery, page, hasMore, scrollY: window.scrollY,
       }));
     } catch { /* sessionStorage unavailable/full — not critical */ }
-  }, [items, category, mediaFilter, searchQuery, page, hasMore]);
+  }, [items, category, mediaFilter, language, searchQuery, page, hasMore]);
 
   // Capture the final scroll position at the moment of navigating away,
   // since the effect above only knows scrollY as of the last state change.
@@ -197,7 +229,7 @@ const ShowsDiscover: React.FC = () => {
       setCategory('search');
       searchTimeout.current = setTimeout(() => {
         setPage(1);
-        fetchData('search', mediaFilter, 1, value, false);
+        fetchData('search', mediaFilter, language, 1, value, false);
       }, 500);
     } else if (category === 'search') {
       setCategory('trending');
@@ -263,7 +295,7 @@ const ShowsDiscover: React.FC = () => {
       if (entries[0].isIntersecting && hasMore && !loading && !loadingMore) {
         const nextPage = page + 1;
         setPage(nextPage);
-        fetchData(category, mediaFilter, nextPage, searchQuery, true);
+        fetchData(category, mediaFilter, language, nextPage, searchQuery, true);
       }
     }, { threshold: 0.1 });
 
@@ -272,7 +304,7 @@ const ShowsDiscover: React.FC = () => {
     }
 
     return () => observerRef.current?.disconnect();
-  }, [hasMore, loading, loadingMore, page, category, mediaFilter, searchQuery, fetchData]);
+  }, [hasMore, loading, loadingMore, page, category, mediaFilter, language, searchQuery, fetchData]);
 
   const filteredItems = hideWatched
     ? items.filter(item => {
@@ -330,6 +362,26 @@ const ShowsDiscover: React.FC = () => {
           active={hideWatched}
           onClick={() => setHideWatched(!hideWatched)}
         />
+        <Box w="1px" h="24px" bg="var(--border-color)" mx={2} />
+        <select
+          aria-label="Original language"
+          value={language}
+          onChange={(e) => setLanguage(e.target.value)}
+          style={{
+            padding: '6px 8px',
+            border: `1px solid ${language ? 'var(--panel-blue-border)' : 'var(--border-color)'}`,
+            borderRadius: '6px',
+            backgroundColor: language ? 'var(--selected-bg)' : 'var(--input-bg)',
+            color: 'var(--heading-color)',
+            fontSize: '14px',
+            fontWeight: language ? 'bold' : 'normal',
+            cursor: 'pointer',
+          }}
+        >
+          {LANGUAGES.map(l => (
+            <option key={l.code} value={l.code}>{l.flag} {l.label}</option>
+          ))}
+        </select>
       </HStack>
 
       {error && (

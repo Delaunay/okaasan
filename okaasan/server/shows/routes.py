@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
+from datetime import date, timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request, Query, Depends
@@ -1246,8 +1248,94 @@ async def import_kitsu_dump(request: Request):
 
 # ── Discovery ──────────────────────────────────────────────────────
 
+# "Top Rated" by language: enough votes to drop obscure 10/10 titles, and
+# no documentaries/concert films (otherwise Korean is all BTS concerts).
+LANGUAGE_TOP_RATED_MIN_VOTES = 300
+TOP_RATED_EXCLUDED_MOVIE_GENRES = "99,10402"  # Documentary, Music
+# Shows by language: drop variety/talk/news/soap/kids/documentary, otherwise
+# Korean lists are mostly Running Man and friends instead of dramas.
+LANGUAGE_EXCLUDED_TV_GENRES = "10764,10767,10763,10766,10762,99"
+
+
+def _check_language(language: str | None) -> str | None:
+    if not language:
+        return None
+    if not re.fullmatch(r"[a-z]{2}", language):
+        raise HTTPException(status_code=400, detail="language must be an ISO 639-1 code like 'ko' or 'ja'")
+    return language
+
+
+def _discover_params(category: str, media_type: str, today: date) -> dict:
+    """TMDB /discover parameters that approximate each Discover category."""
+    if category == "trending":
+        # TMDB trending has no language filter: use recently released + popular.
+        key = "primary_release_date.gte" if media_type == "movie" else "first_air_date.gte"
+        return {"sort_by": "popularity.desc", key: (today - timedelta(days=90)).isoformat()}
+    if category == "popular":
+        return {"sort_by": "popularity.desc"}
+    if category == "top-rated":
+        params = {"sort_by": "vote_average.desc", "vote_count.gte": str(LANGUAGE_TOP_RATED_MIN_VOTES)}
+        if media_type == "movie":
+            params["without_genres"] = TOP_RATED_EXCLUDED_MOVIE_GENRES
+        return params
+    if category == "upcoming":
+        if media_type == "movie":
+            return {"sort_by": "popularity.desc", "primary_release_date.gte": today.isoformat()}
+        return {
+            "sort_by": "popularity.desc",
+            "air_date.gte": today.isoformat(),
+            "air_date.lte": (today + timedelta(days=7)).isoformat(),
+        }
+    if category == "now-playing":
+        if media_type == "movie":
+            return {
+                "sort_by": "popularity.desc",
+                "primary_release_date.gte": (today - timedelta(days=42)).isoformat(),
+                "primary_release_date.lte": today.isoformat(),
+                "with_release_type": "2|3",
+            }
+        return {"sort_by": "popularity.desc", "air_date.gte": today.isoformat(), "air_date.lte": today.isoformat()}
+    raise ValueError(category)
+
+
+def _discover_by_language(tmdb: TMDBClient, category: str, media_type: str, language: str, page: int) -> dict:
+    """Discover results limited to one original language.
+
+    media_type "all" merges the movie and tv pages by popularity.
+    """
+    cache_key = f"{category}-{media_type}-{language}-p{page}"
+    cached = tmdb._read_cache("discover", cache_key)
+    if cached:
+        return cached
+
+    today = date.today()
+    kinds = ["movie", "tv"] if media_type == "all" else [media_type]
+    results: list[dict] = []
+    total_pages = 0
+    for kind in kinds:
+        params = {"with_original_language": language, "page": str(page), **_discover_params(category, kind, today)}
+        if kind == "tv":
+            params["without_genres"] = LANGUAGE_EXCLUDED_TV_GENRES
+        data = tmdb._api_request(f"/discover/{kind}", params)
+        if not data:
+            continue
+        for item in data.get("results", []):
+            item.setdefault("media_type", kind)
+            results.append(item)
+        # TMDB refuses pages past 500.
+        total_pages = max(total_pages, min(data.get("total_pages", 0), 500))
+
+    if len(kinds) > 1:
+        results.sort(key=lambda r: r.get("popularity", 0), reverse=True)
+
+    data = {"page": page, "results": results, "total_pages": total_pages}
+    if results:
+        tmdb._write_cache("discover", cache_key, data)
+    return data
+
+
 @router.get("/discover/trending")
-def get_trending(request: Request, media_type: str = Query("all"), time_window: str = Query("week"), page: int = Query(1, ge=1)):
+def get_trending(request: Request, media_type: str = Query("all"), time_window: str = Query("week"), page: int = Query(1, ge=1), language: str | None = Query(None)):
     """Get trending shows/movies from TMDB."""
     tmdb = _get_tmdb(request)
     if not tmdb.available:
@@ -1257,6 +1345,10 @@ def get_trending(request: Request, media_type: str = Query("all"), time_window: 
         raise HTTPException(status_code=400, detail="media_type must be 'all', 'movie', or 'tv'")
     if time_window not in ("day", "week"):
         raise HTTPException(status_code=400, detail="time_window must be 'day' or 'week'")
+
+    language = _check_language(language)
+    if language:
+        return _discover_by_language(tmdb, "trending", media_type, language, page)
 
     cache_key = f"trending-{media_type}-{time_window}-p{page}"
     cached = tmdb._read_cache("discover", cache_key)
@@ -1270,7 +1362,7 @@ def get_trending(request: Request, media_type: str = Query("all"), time_window: 
 
 
 @router.get("/discover/popular")
-def get_popular(request: Request, media_type: str = Query("movie"), page: int = Query(1, ge=1)):
+def get_popular(request: Request, media_type: str = Query("movie"), page: int = Query(1, ge=1), language: str | None = Query(None)):
     """Get popular shows/movies from TMDB."""
     tmdb = _get_tmdb(request)
     if not tmdb.available:
@@ -1278,6 +1370,10 @@ def get_popular(request: Request, media_type: str = Query("movie"), page: int = 
 
     if media_type not in ("movie", "tv"):
         raise HTTPException(status_code=400, detail="media_type must be 'movie' or 'tv'")
+
+    language = _check_language(language)
+    if language:
+        return _discover_by_language(tmdb, "popular", media_type, language, page)
 
     cache_key = f"popular-{media_type}-p{page}"
     cached = tmdb._read_cache("discover", cache_key)
@@ -1291,7 +1387,7 @@ def get_popular(request: Request, media_type: str = Query("movie"), page: int = 
 
 
 @router.get("/discover/top-rated")
-def get_top_rated(request: Request, media_type: str = Query("movie"), page: int = Query(1, ge=1)):
+def get_top_rated(request: Request, media_type: str = Query("movie"), page: int = Query(1, ge=1), language: str | None = Query(None)):
     """Get top rated shows/movies from TMDB."""
     tmdb = _get_tmdb(request)
     if not tmdb.available:
@@ -1299,6 +1395,10 @@ def get_top_rated(request: Request, media_type: str = Query("movie"), page: int 
 
     if media_type not in ("movie", "tv"):
         raise HTTPException(status_code=400, detail="media_type must be 'movie' or 'tv'")
+
+    language = _check_language(language)
+    if language:
+        return _discover_by_language(tmdb, "top-rated", media_type, language, page)
 
     cache_key = f"top-rated-{media_type}-p{page}"
     cached = tmdb._read_cache("discover", cache_key)
@@ -1312,7 +1412,7 @@ def get_top_rated(request: Request, media_type: str = Query("movie"), page: int 
 
 
 @router.get("/discover/upcoming")
-def get_upcoming(request: Request, media_type: str = Query("movie"), page: int = Query(1, ge=1)):
+def get_upcoming(request: Request, media_type: str = Query("movie"), page: int = Query(1, ge=1), language: str | None = Query(None)):
     """Get upcoming movies or TV shows from TMDB."""
     tmdb = _get_tmdb(request)
     if not tmdb.available:
@@ -1320,6 +1420,10 @@ def get_upcoming(request: Request, media_type: str = Query("movie"), page: int =
 
     if media_type not in ("movie", "tv"):
         raise HTTPException(status_code=400, detail="media_type must be 'movie' or 'tv'")
+
+    language = _check_language(language)
+    if language:
+        return _discover_by_language(tmdb, "upcoming", media_type, language, page)
 
     cache_key = f"upcoming-{media_type}-p{page}"
     cached = tmdb._read_cache("discover", cache_key)
@@ -1337,7 +1441,7 @@ def get_upcoming(request: Request, media_type: str = Query("movie"), page: int =
 
 
 @router.get("/discover/now-playing")
-def get_now_playing(request: Request, media_type: str = Query("movie"), page: int = Query(1, ge=1)):
+def get_now_playing(request: Request, media_type: str = Query("movie"), page: int = Query(1, ge=1), language: str | None = Query(None)):
     """Get movies currently in cinema or shows airing today."""
     tmdb = _get_tmdb(request)
     if not tmdb.available:
@@ -1345,6 +1449,10 @@ def get_now_playing(request: Request, media_type: str = Query("movie"), page: in
 
     if media_type not in ("movie", "tv"):
         raise HTTPException(status_code=400, detail="media_type must be 'movie' or 'tv'")
+
+    language = _check_language(language)
+    if language:
+        return _discover_by_language(tmdb, "now-playing", media_type, language, page)
 
     cache_key = f"now-playing-{media_type}-p{page}"
     cached = tmdb._read_cache("discover", cache_key)

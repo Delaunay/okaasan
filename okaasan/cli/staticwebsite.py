@@ -24,6 +24,8 @@ class Arguments:
     fail_on_error: bool = False
     base_path: str = "/"
     api_url: str = "/api"
+    site: str = "okaasan"   # okaasan | vlog
+    cname: str = None       # custom domain, written to CNAME for GitHub Pages
 
 
 def default_output_dir():
@@ -74,21 +76,31 @@ class StaticWebsite(Command):
         skip_frontend = getattr(args, 'skip_frontend', False)
         base_path = getattr(args, 'base_path', '/')
         api_url = getattr(args, 'api_url', '/api')
+        site = getattr(args, 'site', 'okaasan') or 'okaasan'
+        if site not in ("okaasan", "vlog"):
+            raise ValueError(f"Unknown site: {site}")
         if self.output_dir.exists():
             shutil.rmtree(self.output_dir)
         self.output_dir.mkdir(parents=True)
 
         if not skip_api:
-            self.crawl_exposed_routes()
-            self.generate_recipe_slug_files()
-            self.generate_sidebar_json()
-            self._verify_critical_files()
+            if site == "vlog":
+                self.generate_vlog_api()
+            else:
+                self.crawl_exposed_routes()
+                self.generate_recipe_slug_files()
+                self.generate_sidebar_json()
+                self._verify_critical_files()
 
         if not skip_frontend:
-            self.build_frontend(base_path=base_path, api_url=api_url)
+            self.build_frontend(base_path=base_path, api_url=api_url, site=site)
             self.copy_frontend_build()
 
-        self.copy_uploads()
+        if site == "vlog":
+            self.copy_referenced_uploads()
+        else:
+            self.copy_uploads()
+        self.create_cname(getattr(args, 'cname', None))
         self.create_spa_fallback()
         self.create_hosting_configs()
         self.create_build_info()
@@ -375,7 +387,77 @@ class StaticWebsite(Command):
         except Exception as e:
             logger.error(f"Error generating sidebar config: {e}")
 
-    def build_frontend(self, base_path="/", api_url="/api"):
+    def _fetch_and_save(self, endpoint):
+        response = self.client.get(endpoint, headers=self._public_headers)
+        if response.status_code != 200:
+            logger.warning("Failed request to %s: Status %s", endpoint, response.status_code)
+            return None
+        data = response.json()
+        self.save_json_file(endpoint, data)
+        self._saved_payloads.append(data)
+        return data
+
+    def generate_vlog_api(self):
+        """Export only what the vlog site shows: its episodes, their chapters
+        and the recipes their blocks reference. Unlike the okaasan site this
+        does not crawl every exposed route, so nothing else leaks onto the
+        vlog domain."""
+        logger.info("Generating vlog API files...")
+        self._saved_payloads = []
+
+        episodes = self._fetch_and_save("/vlog/episodes") or []
+        self._fetch_and_save("/vlog/chapters")
+
+        article_ids = []
+        for episode in episodes:
+            article_ids.append(episode["id"])
+            article_ids.extend(c["id"] for c in episode.get("chapters", []))
+
+        recipe_ids = set()
+        for article_id in article_ids:
+            article = self._fetch_and_save(f"/articles/{article_id}")
+            if article:
+                recipe_ids.update(_referenced_recipes(article.get("blocks", [])))
+
+        for recipe_id in sorted(recipe_ids):
+            self._fetch_and_save(f"/recipes/{recipe_id}")
+
+        logger.info(
+            "Saved %d episodes, %d articles, %d recipes",
+            len(episodes), len(article_ids), len(recipe_ids),
+        )
+
+    def copy_referenced_uploads(self):
+        """Copy only the uploaded files the exported JSON points at."""
+        upload_folder = getattr(self.fastapi_app.state, 'upload_folder', None)
+        if not upload_folder or not Path(upload_folder).exists():
+            logger.info("No uploads directory found")
+            return
+        upload_folder = Path(upload_folder).resolve()
+
+        paths = set()
+        for payload in getattr(self, '_saved_payloads', []):
+            paths.update(_upload_paths(payload))
+
+        copied = 0
+        for rel in sorted(paths):
+            src = (upload_folder / rel).resolve()
+            if not src.is_file() or upload_folder not in src.parents:
+                logger.warning("Referenced upload not found: %s", rel)
+                continue
+            for dest_root in ("uploads", "api/uploads"):
+                dest = self.output_dir / dest_root / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dest)
+            copied += 1
+        logger.info("Copied %d referenced uploads", copied)
+
+    def create_cname(self, cname):
+        if cname:
+            (self.output_dir / "CNAME").write_text(cname.strip() + "\n")
+            logger.info("Created CNAME for %s", cname)
+
+    def build_frontend(self, base_path="/", api_url="/api", site="okaasan"):
         """Build the React frontend for production."""
         logger.info("Building React frontend...")
 
@@ -404,6 +486,7 @@ class StaticWebsite(Command):
         env["VITE_USE_STATIC_MODE"] = "true"
         env["VITE_BASE_PATH"] = base_path
         env["VITE_API_URL"] = api_url
+        env["VITE_SITE"] = site
 
         result = subprocess.run(
             ["npx", "vite", "build"],
@@ -516,6 +599,30 @@ class StaticWebsite(Command):
             json.dump(build_info, f, indent=2)
 
         logger.info("Created build-info.json")
+
+
+def _referenced_recipes(blocks):
+    for block in blocks:
+        if block.get("kind") == "recipe":
+            recipe_id = (block.get("data") or {}).get("recipe_id")
+            if recipe_id:
+                yield int(recipe_id)
+        yield from _referenced_recipes(block.get("children") or [])
+
+
+def _upload_paths(value):
+    """Paths relative to the upload folder for every "/uploads/..." string."""
+    if isinstance(value, str):
+        for prefix in ("/api/uploads/", "/uploads/", "uploads/"):
+            if value.startswith(prefix):
+                yield value[len(prefix):].split("?")[0]
+                return
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _upload_paths(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _upload_paths(item)
 
 
 COMMANDS = StaticWebsite

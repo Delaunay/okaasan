@@ -2,19 +2,21 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import './theme.css';
-import App from './App';
 import reportWebVitals from './reportWebVitals';
+
+// One code base, several sites: VITE_SITE picks which app gets bundled
+const app = import.meta.env.VITE_SITE === 'vlog'
+  ? import('./vlog/VlogApp')
+  : import('./App');
 
 const root = createRoot(
   document.getElementById('root') as HTMLElement
 );
-root.render(
+app.then(({ default: App }) => root.render(
   <StrictMode>
     <App />
   </StrictMode>
-
-  
-);
+));
 
 // If you want to start measuring performance in your app, pass a function
 // to log results (for example: reportWebVitals(console.log))

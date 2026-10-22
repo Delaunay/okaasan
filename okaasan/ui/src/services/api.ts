@@ -911,6 +911,15 @@ class RecipeAPI {
     });
   }
 
+  // Vlog: episodes are articles of kind "episode", chapters their children
+  async getVlogEpisodes(): Promise<import('../vlog/vlog').EpisodeSummary[]> {
+    return this.request('/vlog/episodes');
+  }
+
+  async getVlogChapters(): Promise<import('../vlog/vlog').ChapterSummary[]> {
+    return this.request('/vlog/chapters');
+  }
+
   async getChildArticles(parentId: number): Promise<Article[]> {
     return this.request<Article[]>(`/articles/${parentId}/children`);
   }

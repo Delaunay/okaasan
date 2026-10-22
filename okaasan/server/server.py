@@ -809,7 +809,7 @@ def create_app() -> FastAPI:
                          "git/", "usda/", "subtasks",
                          "gcalendar/", "garmin/", "weather/",
                          "health/data/", "shows/", "audiobooks/", "books/", "music/",
-                         "comics/", "games/", "investing/")
+                         "comics/", "games/", "investing/", "vlog/")
 
         @app.get("/{full_path:path}")
         async def serve_spa(full_path: str):

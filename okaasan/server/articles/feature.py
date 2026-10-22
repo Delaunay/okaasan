@@ -16,4 +16,5 @@ class ArticlesFeature(Feature):
 
     def routers(self):
         from . import router
-        return [router]
+        from .vlog import router as vlog_router
+        return [router, vlog_router]

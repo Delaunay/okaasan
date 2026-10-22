@@ -786,6 +786,7 @@ export interface ActionUpdateArticle extends Action {
   title?: string
   public?: boolean
   article_kind?: string
+  extension?: any
 }
 
 
@@ -868,6 +869,7 @@ const BLOCK_TYPES: BlockTypeEntry[] = [
   { kind: "video",      label: "Video",        category: "Media",       defaultData: { url: "" } },
   { kind: "audio",      label: "Audio",        category: "Media",       defaultData: { url: "" } },
   { kind: "gallery",    label: "Gallery",      category: "Media",       defaultData: { images: [] } },
+  { kind: "recipe",     label: "Recipe",       category: "Media",       defaultData: {} },
   // Layout
   { kind: "layout",     label: "Layout",       category: "Layout",      defaultData: { layout: "column", column: 2 }, defaultChildren: [
     { id: 0, page_id: 0, kind: "item", data: {}, extension: null, sequence: 0, children: [] },

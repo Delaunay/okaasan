@@ -90,6 +90,7 @@ import "./blocks/datastructure"
 import "./blocks/trace"
 import "./blocks/ast"
 import "./blocks/bnf"
+import "./blocks/recipe"
 
 
 function loadUncomittedChange(): ActionBatch {
@@ -877,6 +878,20 @@ export class ArticleInstance implements ArticleBlock {
         })
     }
 
+    updateExtension(patch: Record<string, any>) {
+        const oldExtension = this.def.extension;
+        const extension = { ...(oldExtension ?? {}), ...patch };
+
+        const doAction = () => { this.def.extension = extension; this.notify(); }
+        const undoAction = () => { this.def.extension = oldExtension; this.notify(); }
+
+        this.pushAction({
+            action: { op: "update_article", extension } as ActionUpdateArticle,
+            doAction,
+            undoAction,
+        })
+    }
+
     async persistServerChange() {
         if (this.pendingChange.length === 0) {
             return;
@@ -909,6 +924,7 @@ export class ArticleInstance implements ArticleBlock {
                     if (action.title !== undefined) merged.title = action.title;
                     if (action.public !== undefined) merged.public = action.public;
                     if (action.article_kind !== undefined) merged.article_kind = action.article_kind;
+                    if (action.extension !== undefined) merged.extension = action.extension;
                 }
                 promises.push(recipeAPI.updateArticle(this.def.id, merged));
             }
@@ -939,8 +955,9 @@ interface ArticleProps {
 
 
 import { VegaProvider } from '../../contexts/VegaContext';
+import { VlogSettings } from '../../vlog/VlogSettings';
 
-const ARTICLE_KINDS = ["", "blog", "tutorial", "project-log", "note", "recipe"];
+const ARTICLE_KINDS = ["", "blog", "tutorial", "project-log", "note", "recipe", "episode", "chapter"];
 
 const ShareButton: React.FC<{ articleId: number }> = ({ articleId }) => {
     const [copied, setCopied] = useState(false);
@@ -1111,7 +1128,7 @@ const TitleDisplay: React.FC<{ article: ArticleInstance }> = ({ article }) => {
                         borderRadius="md"
                         boxShadow="md"
                         p={4}
-                        width="220px"
+                        width="260px"
                         zIndex={101}
                         onClick={(e) => e.stopPropagation()}
                     >
@@ -1141,6 +1158,10 @@ const TitleDisplay: React.FC<{ article: ArticleInstance }> = ({ article }) => {
                                 ))}
                             </select>
                         </Box>
+
+                        {(kind === "episode" || kind === "chapter") && (
+                            <VlogSettings article={article} kind={kind} />
+                        )}
                     </Box>
                 </Portal>
             )}

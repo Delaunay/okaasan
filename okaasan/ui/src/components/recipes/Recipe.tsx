@@ -21,7 +21,8 @@ import {
 import { recipeAPI, imagePath } from '../../services/api';
 import type { RecipeData, RecipeIngredient, Instruction, RecipeNutritionResult, IngredientComposition } from '../../services/type';
 import NutritionFacts from './NutritionFacts';
-import { convert, getAvailableUnits } from '../../utils/unit_cvt';
+import { convert, getAvailableUnits, getTargetUnitForIngredient } from '../../utils/unit_cvt';
+import type { ConvertedIngredient } from '../../utils/unit_cvt';
 import { formatQuantity, parseFractionToDecimal } from '../../utils/fractions';
 import ImageUpload from './ImageUpload';
 import UnitSelect from './UnitSelect';
@@ -109,32 +110,6 @@ const parseTimeCommands = (text: string): TimeCommand[] => {
   }
 
   return commands;
-};
-
-// Get target unit for ingredient based on preferred unit system
-const getTargetUnitForIngredient = async (ingredient: RecipeIngredient, targetSystem: 'metric' | 'us_customary'): Promise<string | null> => {
-  if (!ingredient.ingredient_id) {
-    // If no ingredient ID, use fallback units
-    return targetSystem === 'metric' ? 'ml' : 'cup';
-  }
-
-  try {
-    // Get the full ingredient data to access unit preferences
-    const fullIngredient = await recipeAPI.getIngredientById(ingredient.ingredient_id);
-
-    if (fullIngredient.unit) {
-      if (targetSystem === 'metric') {
-        return fullIngredient.unit.metric || 'ml';
-      } else {
-        return fullIngredient.unit.us_customary || 'cup';
-      }
-    }
-  } catch (error) {
-    console.log(`Could not load ingredient data for ${ingredient.name}:`, error);
-  }
-
-  // Fallback if ingredient data unavailable
-  return targetSystem === 'metric' ? 'ml' : 'cup';
 };
 
 // Find ingredient by partial name match
@@ -1245,12 +1220,6 @@ interface RecipeIngredientsProps {
   recipeId?: number;
 }
 
-interface ConvertedIngredient {
-  quantity: number;
-  unit: string;
-  originalQuantity: number;
-  originalUnit: string;
-}
 
 const RecipeIngredients: FC<RecipeIngredientsProps> = ({
   ingredients,
@@ -2327,7 +2296,7 @@ interface InstructionSlideshowProps {
   initialStep?: number;
 }
 
-const InstructionSlideshow: FC<InstructionSlideshowProps> = ({
+export const InstructionSlideshow: FC<InstructionSlideshowProps> = ({
   instructions,
   ingredients,
   multiplier,
@@ -2339,6 +2308,24 @@ const InstructionSlideshow: FC<InstructionSlideshowProps> = ({
   const [currentStep, setCurrentStep] = useState(initialStep);
   const timerRef = useRef<any>(null);
   const total = instructions.length;
+
+  // Keep the screen on while cooking; the browser drops the lock when the
+  // page is hidden, so take it again when it comes back
+  useEffect(() => {
+    let lock: any = null;
+    const acquire = async () => {
+      try {
+        lock = await (navigator as any).wakeLock?.request('screen');
+      } catch { /* unsupported or refused: the screen may dim */ }
+    };
+    const onVisible = () => { if (document.visibilityState === 'visible') acquire(); };
+    acquire();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      lock?.release?.().catch(() => {});
+    };
+  }, []);
   const instruction = instructions[currentStep];
 
   useEffect(() => {

@@ -1,5 +1,5 @@
 import { recipeAPI } from '../services/api';
-import type { UnitConversion, Ingredient } from '../services/type';
+import type { UnitConversion, Ingredient, RecipeIngredient } from '../services/type';
 
 // Constants matching the Python logic
 const DEFAULT_VOLUME_UNIT = 'ml';
@@ -157,6 +157,64 @@ export async function getAvailableUnits(unit: string, ingredientId?: number): Pr
         // Fallback to all units on error
         return await recipeAPI.getAllAvailableUnits();
     }
+}
+
+export type UnitSystem = 'metric' | 'us_customary';
+
+export interface ConvertedIngredient {
+    quantity: number;
+    unit: string;
+    originalQuantity: number;
+    originalUnit: string;
+}
+
+// Get target unit for ingredient based on preferred unit system
+export async function getTargetUnitForIngredient(ingredient: RecipeIngredient, targetSystem: UnitSystem): Promise<string | null> {
+    if (!ingredient.ingredient_id) {
+        // If no ingredient ID, use fallback units
+        return targetSystem === 'metric' ? 'ml' : 'cup';
+    }
+
+    try {
+        // Get the full ingredient data to access unit preferences
+        const fullIngredient = await getIngredient(ingredient.ingredient_id);
+
+        if (fullIngredient.unit) {
+            if (targetSystem === 'metric') {
+                return fullIngredient.unit.metric || 'ml';
+            } else {
+                return fullIngredient.unit.us_customary || 'cup';
+            }
+        }
+    } catch (error) {
+        console.log(`Could not load ingredient data for ${ingredient.name}:`, error);
+    }
+
+    // Fallback if ingredient data unavailable
+    return targetSystem === 'metric' ? 'ml' : 'cup';
+}
+
+/** Every ingredient in the given unit system, keyed by its index; an
+ * ingredient that can't be converted keeps its own unit */
+export async function convertIngredients(
+    ingredients: RecipeIngredient[],
+    system: UnitSystem,
+): Promise<Record<number, ConvertedIngredient>> {
+    const entries = await Promise.all(ingredients.map(async (ingredient, i) => {
+        const quantity = ingredient.quantity || 1;
+        const unit = ingredient.unit || 'unit';
+        const original = { quantity, unit, originalQuantity: quantity, originalUnit: unit };
+        if (!ingredient.ingredient_id) return [i, original] as const;
+        try {
+            const target = await getTargetUnitForIngredient(ingredient, system);
+            if (!target || target === unit) return [i, original] as const;
+            const converted = await convert(quantity, unit, target, ingredient.ingredient_id);
+            return [i, { ...original, quantity: converted, unit: target }] as const;
+        } catch {
+            return [i, original] as const;
+        }
+    }));
+    return Object.fromEntries(entries);
 }
 
 // Clear cache function for testing or when data changes

@@ -285,6 +285,8 @@ export type EditTrigger = "hover" | "click";
 export interface ArticleOptions {
     editTrigger: EditTrigger;
     readonly?: boolean;
+    // When the page around the article shows the title itself
+    hideTitle?: boolean;
 }
 
 const defaultArticleOptions: ArticleOptions = {
@@ -957,7 +959,7 @@ interface ArticleProps {
 import { VegaProvider } from '../../contexts/VegaContext';
 import { VlogSettings } from '../../vlog/VlogSettings';
 
-const ARTICLE_KINDS = ["", "blog", "tutorial", "project-log", "note", "recipe", "episode", "chapter"];
+const ARTICLE_KINDS = ["", "blog", "tutorial", "project-log", "note", "recipe", "activity"];
 
 const ShareButton: React.FC<{ articleId: number }> = ({ articleId }) => {
     const [copied, setCopied] = useState(false);
@@ -1159,9 +1161,7 @@ const TitleDisplay: React.FC<{ article: ArticleInstance }> = ({ article }) => {
                             </select>
                         </Box>
 
-                        {(kind === "episode" || kind === "chapter") && (
-                            <VlogSettings article={article} kind={kind} />
-                        )}
+                        {kind === "activity" && <VlogSettings article={article} />}
                     </Box>
                 </Portal>
             )}
@@ -1318,7 +1318,7 @@ const ArticleView: React.FC<{ article: ArticleInstance }> = ({ article }) => {
                     </IconButton>
                 )}
 
-                <TitleDisplay article={article} />
+                {!article.options?.hideTitle && <TitleDisplay article={article} />}
                 {!readonly && <InsertBlockGap article={article} after={null} />}
                 {article.children.map((block) => (
                     <React.Fragment key={block.key}>

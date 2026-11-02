@@ -71,6 +71,7 @@ class StaticWebsite(Command):
         from starlette.testclient import TestClient
         self.client = TestClient(self.fastapi_app)
         self._public_headers = {"X-Public-Only": "true"}
+        self._saved_endpoints = []
 
         skip_api = getattr(args, 'skip_api', False)
         skip_frontend = getattr(args, 'skip_frontend', False)
@@ -208,8 +209,9 @@ class StaticWebsite(Command):
             return getattr(fn, '_static_args', ()), getattr(fn, '_static_kwargs', {})
         return None, None
 
-    def crawl_exposed_routes(self):
-        """Find all routes with @expose and fetch their data."""
+    def crawl_exposed_routes(self, prefixes=None):
+        """Find all routes with @expose and fetch their data, optionally only
+        the routes whose path starts with one of ``prefixes``."""
         logger.info("Crawling exposed routes...")
 
         from starlette.routing import Route
@@ -234,6 +236,8 @@ class StaticWebsite(Command):
             if "GET" not in (route.methods or set()):
                 continue
             if route.path in seen_paths:
+                continue
+            if prefixes and not route.path.startswith(tuple(prefixes)):
                 continue
 
             endpoint = route.endpoint
@@ -342,6 +346,7 @@ class StaticWebsite(Command):
 
         with open(file_path, 'w') as f:
             json.dump(data, f, indent=2, default=str)
+        self._saved_endpoints.append(endpoint)
 
         logger.debug(f"Saved {file_path}")
 
@@ -398,34 +403,55 @@ class StaticWebsite(Command):
         return data
 
     def generate_vlog_api(self):
-        """Export only what the vlog site shows: its episodes, their chapters
-        and the recipes their blocks reference. Unlike the okaasan site this
-        does not crawl every exposed route, so nothing else leaks onto the
-        vlog domain."""
+        """Export only what the vlog site shows: published activities, the
+        health data and recipes they link to, and the recipes their blocks
+        embed. Unlike the okaasan site this does not crawl every exposed
+        route, so nothing else leaks onto the vlog domain."""
         logger.info("Generating vlog API files...")
         self._saved_payloads = []
 
-        episodes = self._fetch_and_save("/vlog/episodes") or []
-        self._fetch_and_save("/vlog/chapters")
-
-        article_ids = []
-        for episode in episodes:
-            article_ids.append(episode["id"])
-            article_ids.extend(c["id"] for c in episode.get("chapters", []))
+        activities = self._fetch_and_save("/vlog/activities") or []
 
         recipe_ids = set()
-        for article_id in article_ids:
-            article = self._fetch_and_save(f"/articles/{article_id}")
+        for activity in activities:
+            self._fetch_and_save(f"/vlog/activities/{activity['id']}")
+            if activity.get("recipe"):
+                recipe_ids.add(activity["recipe"]["id"])
+            article = self._fetch_and_save(f"/articles/{activity['id']}")
             if article:
                 recipe_ids.update(_referenced_recipes(article.get("blocks", [])))
 
-        for recipe_id in sorted(recipe_ids):
-            self._fetch_and_save(f"/recipes/{recipe_id}")
+        recipes = [self._fetch_and_save(f"/recipes/{recipe_id}") for recipe_id in sorted(recipe_ids)]
+        recipes = [r for r in recipes if r]
 
+        # Unit conversion in the recipe card: unit tables, plus the
+        # ingredients for their density (volume <-> mass)
+        ingredient_ids = {
+            i["ingredient_id"] for r in recipes for i in r.get("ingredients") or [] if i.get("ingredient_id")
+        }
+        for ingredient_id in sorted(ingredient_ids):
+            self._fetch_and_save(f"/ingredients/{ingredient_id}")
+        self.crawl_exposed_routes(prefixes=("/unit/", "/units/available"))
+
+        self.generate_offline_list(recipes)
         logger.info(
-            "Saved %d episodes, %d articles, %d recipes",
-            len(episodes), len(article_ids), len(recipe_ids),
+            "Saved %d activities, %d recipes, %d ingredients",
+            len(activities), len(recipes), len(ingredient_ids),
         )
+
+    def generate_offline_list(self, recipes):
+        """Everything the installed app keeps for offline use: all the data
+        (it is small) and the recipe photos, so the cookbook works offline.
+        Post images and videos are only kept once viewed."""
+        images = set()
+        for recipe in recipes:
+            images.update(recipe.get("images") or [])
+            images.update(step.get("image") for step in recipe.get("instructions") or [] if step.get("image"))
+        offline = {
+            "api": sorted(set(self._saved_endpoints)),
+            "uploads": sorted(f"/uploads/{p}" for p in _upload_paths(sorted(images))),
+        }
+        self.save_json_file("/vlog/offline", offline)
 
     def copy_referenced_uploads(self):
         """Copy only the uploaded files the exported JSON points at."""

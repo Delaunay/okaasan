@@ -2,62 +2,112 @@
 import type { Article, ArticleBlock } from '../services/type';
 import type { ArticleDef, BlockDef } from '../components/article/base';
 
-export interface Topic {
+export interface Sport {
+    key: string;        // Garmin activity_type
+    label: string;      // one activity
+    plural: string;     // summary page
+    color: string;
+    // Runners read pace (min/km), cyclists read speed (km/h)
+    speed: "pace" | "speed";
+}
+
+// Adding cycling is one line here
+export const SPORTS: Sport[] = [
+    { key: "running", label: "Run", plural: "Runs", color: "blue", speed: "pace" },
+];
+
+export interface ActivityType {
     key: string;
     label: string;
     color: string;
 }
 
-export const TOPICS: Topic[] = [
-    { key: "projects",  label: "Projects",  color: "blue" },
-    { key: "languages", label: "Languages", color: "purple" },
-    { key: "cooking",   label: "Cooking",   color: "orange" },
-    { key: "fitness",   label: "Fitness",   color: "green" },
+export const ACTIVITY_TYPES: ActivityType[] = [
+    ...SPORTS.map(s => ({ key: s.key, label: s.label, color: s.color })),
+    { key: "cooking", label: "Cooking", color: "orange" },
 ];
 
-export function topicOf(key?: string | null): Topic | undefined {
-    return TOPICS.find(t => t.key === key);
+export function activityType(key?: string | null): ActivityType | undefined {
+    return ACTIVITY_TYPES.find(t => t.key === key);
 }
 
-export interface EpisodeRef {
+export function sportOf(key?: string | null): Sport | undefined {
+    return SPORTS.find(s => s.key === key);
+}
+
+export interface SportStats {
+    garmin_id: number;
+    activity_type: string;
+    start_time: string | null;
+    duration_s: number | null;
+    distance_m: number | null;
+    calories: number | null;
+    avg_hr: number | null;
+    max_hr: number | null;
+    elevation_gain_m: number | null;
+    steps: number | null;
+}
+
+export interface RecipeInfo {
     id: number;
     title: string;
+    image: string | null;
+    servings: number | null;
+    calories: { per_serving: number; partial: boolean } | null;
+}
+
+export interface ActivitySummary {
+    id: number;
+    title: string;
+    type: string | null;
     date: string | null;
-}
-
-export interface ChapterSummary {
-    id: number;
-    title: string;
-    tags: string[];
-    topic: string | null;
-    start: number | null;
-    end: number | null;
-    episode: EpisodeRef;
-}
-
-export interface EpisodeSummary extends EpisodeRef {
     youtube: string | null;
+    weight: number | null;
     tags: string[];
-    chapters: ChapterSummary[];
+    sport: SportStats | null;
+    recipe: RecipeInfo | null;
 }
 
-/** "1:02:03", "12:34" or "754" -> seconds */
-export function parseTimestamp(value: string): number | null {
-    const text = value.trim();
-    if (!text) return null;
-    const parts = text.split(":").map(Number);
-    if (parts.some(p => isNaN(p) || p < 0)) return null;
-    return parts.reduce((total, part) => total * 60 + part, 0);
+export interface ActivityDetail extends ActivitySummary {
+    // [seconds since start, bpm]
+    heart_rate: Array<[number, number]>;
 }
 
-/** seconds -> "12:34" or "1:02:03" (the format YouTube chapters use) */
-export function formatTimestamp(seconds?: number | null): string {
-    if (seconds === null || seconds === undefined) return "";
-    const s = Math.floor(seconds % 60);
-    const m = Math.floor(seconds / 60) % 60;
-    const h = Math.floor(seconds / 3600);
+/** 2462 -> "41:02", 4000 -> "1:06:40" */
+export function formatDuration(seconds?: number | null): string {
+    if (!seconds) return "";
+    const s = Math.round(seconds);
     const pad = (n: number) => String(n).padStart(2, "0");
-    return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+    const h = Math.floor(s / 3600);
+    const m = Math.floor(s / 60) % 60;
+    return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+export function formatDistance(meters?: number | null): string {
+    return meters ? `${(meters / 1000).toFixed(2)} km` : "";
+}
+
+/** seconds per km, or null when it can't be computed */
+export function paceOf(stats: SportStats): number | null {
+    if (!stats.duration_s || !stats.distance_m) return null;
+    return stats.duration_s / (stats.distance_m / 1000);
+}
+
+export function formatPace(secondsPerKm?: number | null): string {
+    return secondsPerKm ? `${formatDuration(secondsPerKm)} /km` : "";
+}
+
+export function speedOf(stats: SportStats): number | null {
+    if (!stats.duration_s || !stats.distance_m) return null;
+    return (stats.distance_m / 1000) / (stats.duration_s / 3600);
+}
+
+export function formatSpeed(stats: SportStats, sport?: Sport): string {
+    if (sport?.speed === "speed") {
+        const speed = speedOf(stats);
+        return speed ? `${speed.toFixed(1)} km/h` : "";
+    }
+    return formatPace(paceOf(stats));
 }
 
 /** Accepts a bare id or any of the usual youtube.com / youtu.be URLs */
@@ -76,11 +126,8 @@ export function youtubeId(value?: string | null): string | null {
     }
 }
 
-export function youtubeEmbedUrl(id: string, start?: number | null, end?: number | null): string {
-    const params = new URLSearchParams({ rel: "0" });
-    if (start) params.set("start", String(Math.floor(start)));
-    if (end) params.set("end", String(Math.floor(end)));
-    return `https://www.youtube-nocookie.com/embed/${id}?${params}`;
+export function youtubeEmbedUrl(id: string): string {
+    return `https://www.youtube-nocookie.com/embed/${id}?rel=0`;
 }
 
 function toBlockDefs(blocks: ArticleBlock[]): BlockDef[] {

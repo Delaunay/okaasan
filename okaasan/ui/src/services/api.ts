@@ -77,6 +77,11 @@ export function absoluteApiUrl(path: string): string {
 
 export { isStaticMode };
 
+/** URL of a pre-rendered API file, e.g. "/recipes/1" -> "/api/recipes/1.json" */
+export function staticApiUrl(endpoint: string): string {
+  return `${API_BASE_URL}${endpoint}.json`;
+}
+
 /** Extend a bare YYYY-MM-DD date to end-of-day for chart domain bounds. */
 export function endOfDay(d: string | undefined): string | undefined {
   if (!d) return d;
@@ -911,13 +916,19 @@ class RecipeAPI {
     });
   }
 
-  // Vlog: episodes are articles of kind "episode", chapters their children
-  async getVlogEpisodes(): Promise<import('../vlog/vlog').EpisodeSummary[]> {
-    return this.request('/vlog/episodes');
+  // Vlog: every post is an article of kind "activity"
+  async getVlogActivities(): Promise<import('../vlog/vlog').ActivitySummary[]> {
+    return this.request('/vlog/activities');
   }
 
-  async getVlogChapters(): Promise<import('../vlog/vlog').ChapterSummary[]> {
-    return this.request('/vlog/chapters');
+  async getVlogActivity(id: number): Promise<import('../vlog/vlog').ActivityDetail> {
+    return this.request(`/vlog/activities/${id}`);
+  }
+
+  /** Garmin activities around a date, to link one to an activity post */
+  async getGarminActivitiesNear(type: string, date: string): Promise<import('../vlog/vlog').SportStats[]> {
+    const params = new URLSearchParams({ type, date });
+    return this.request(`/vlog/garmin-activities?${params}`);
   }
 
   async getChildArticles(parentId: number): Promise<Article[]> {

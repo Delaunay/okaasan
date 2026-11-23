@@ -925,6 +925,11 @@ class RecipeAPI {
     return this.request(`/vlog/activities/${id}`);
   }
 
+  /** New post (a draft unless `public` is set), see POST /vlog/activities */
+  async createVlogActivity(post: Record<string, any>): Promise<import('../vlog/vlog').ActivitySummary> {
+    return this.request('/vlog/activities', { method: 'POST', body: JSON.stringify(post) });
+  }
+
   /** Garmin activities around a date, to link one to an activity post */
   async getGarminActivitiesNear(type: string, date: string): Promise<import('../vlog/vlog').SportStats[]> {
     const params = new URLSearchParams({ type, date });

@@ -12,6 +12,10 @@ with one video, linked to the data it is about.
         "recipe_id": 12,                 # recipes._id (cooking)
     }
 
+Posts are written in the Vlog Studio (``/vlog-studio`` in okaasan, see
+``ui/src/vlog/VlogStudio.tsx``) or created by scripts with
+``POST /vlog/activities``.
+
 Health data lives in a private database, so nothing here is ``@expose``'d:
 ``okaasan static --site vlog`` fetches exactly the activities that are
 published, and only the health rows they link to leave the machine.
@@ -152,6 +156,7 @@ def _activity_summary(article, linked):
         "youtube": ext.get("youtube"),
         "weight": ext.get("weight"),
         "tags": article.tags or [],
+        "public": bool(article.public),
         "sport": None,
         "recipe": None,
     }
@@ -178,6 +183,30 @@ def get_activities(db: Session = Depends(get_db), linked: _Linked = Depends(get_
     """Every activity, most recent first, with the stats of what it links to.
     Summary pages (runs, cookbook) are built client side from this list."""
     return [_activity_summary(a, linked) for a in _activities(db)]
+
+
+EXTENSION_FIELDS = ("type", "date", "youtube", "weight", "garmin_id", "recipe_id")
+
+
+@router.post("/vlog/activities", status_code=201)
+async def create_activity(request: Request, db: Session = Depends(get_db), linked: _Linked = Depends(get_linked)):
+    """Create a post in one call, from the studio or a script.
+
+        {"title": "...", "type": "running", "date": "2026-11-22",
+         "youtube": "...", "garmin_id": 432, "public": false}
+
+    Fields left out are simply not set; posts start as drafts."""
+    data = await request.json()
+    article = Article(
+        title=data.get("title") or "Untitled",
+        tags=data.get("tags") or [],
+        extension={k: data[k] for k in EXTENSION_FIELDS if data.get(k) is not None},
+        public=bool(data.get("public", False)),
+        article_kind=ACTIVITY,
+    )
+    db.add(article)
+    db.commit()
+    return _activity_summary(article, linked)
 
 
 @router.get("/vlog/activities/{activity_id}")

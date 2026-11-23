@@ -64,6 +64,7 @@ export interface ActivitySummary {
     youtube: string | null;
     weight: number | null;
     tags: string[];
+    public: boolean;
     sport: SportStats | null;
     recipe: RecipeInfo | null;
 }

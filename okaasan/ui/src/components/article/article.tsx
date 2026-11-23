@@ -287,6 +287,8 @@ export interface ArticleOptions {
     readonly?: boolean;
     // When the page around the article shows the title itself
     hideTitle?: boolean;
+    // No sub-pages panel, e.g. a vlog post edited in the Vlog Studio
+    hideSidePanel?: boolean;
 }
 
 const defaultArticleOptions: ArticleOptions = {
@@ -1161,7 +1163,7 @@ const TitleDisplay: React.FC<{ article: ArticleInstance }> = ({ article }) => {
                             </select>
                         </Box>
 
-                        {kind === "activity" && <VlogSettings article={article} />}
+                        {kind === "activity" && <VlogSettings extension={article.def.extension} onChange={patch => article.updateExtension(patch)} />}
                     </Box>
                 </Portal>
             )}
@@ -1293,12 +1295,13 @@ const ArticleView: React.FC<{ article: ArticleInstance }> = ({ article }) => {
     }, [article]);
 
     const readonly = article.options?.readonly;
-    const showSidePanel = !readonly && (!isMobile || sidebarOpen);
+    const sidePanel = !readonly && !article.options?.hideSidePanel;
+    const showSidePanel = sidePanel && (!isMobile || sidebarOpen);
 
     return (
         <Flex gap={{ base: 0, lg: 6 }} align="start" overflowX="auto" width="100%">
             <Box flex="1" minW="0">
-                {!readonly && isMobile && (
+                {sidePanel && isMobile && (
                     <IconButton
                         aria-label="Toggle sub-pages panel"
                         size="sm"

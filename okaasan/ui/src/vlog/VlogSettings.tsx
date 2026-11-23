@@ -1,23 +1,27 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Input, Stack, Text } from '@chakra-ui/react';
-import type { ArticleInstance } from '../components/article/article';
 import { RecipeSearch } from '../components/article/blocks/recipe';
 import { recipeAPI } from '../services/api';
 import { ACTIVITY_TYPES, SportStats, formatDistance, formatDuration, sportOf, youtubeId } from './vlog';
 
-const selectStyle = { width: "100%", fontSize: "0.875rem", padding: "4px 6px", borderRadius: "4px", border: "1px solid #CBD5E0" };
+// okaasan variables: the okaasan theme in the editor, the vlog theme in the studio (vlog.css)
+const selectStyle = { width: "100%", fontSize: "0.875rem", padding: "4px 6px", borderRadius: "4px", border: "1px solid var(--border-color)", background: "var(--input-bg)", color: "inherit" };
+
+type Extension = Record<string, any>;
+type OnChange = (patch: Extension) => void;
 
 /** Field that edits one extension key, saved on blur */
 const ExtensionField: React.FC<{
-    article: ArticleInstance;
+    extension: Extension;
+    onChange: OnChange;
     label: string;
     name: string;
     placeholder?: string;
     type?: string;
     parse?: (text: string) => any;
     invalid?: (text: string) => boolean;
-}> = ({ article, label, name, placeholder, type, parse = t => t || null, invalid }) => {
-    const value = article.def.extension?.[name];
+}> = ({ extension, onChange, label, name, placeholder, type, parse = t => t || null, invalid }) => {
+    const value = extension[name];
     const [text, setText] = useState(value ?? "");
     useEffect(() => setText(value ?? ""), [value]);
 
@@ -30,12 +34,14 @@ const ExtensionField: React.FC<{
                 type={type}
                 value={text}
                 placeholder={placeholder}
-                borderColor={isInvalid ? "red.400" : undefined}
+                bg="var(--input-bg)"
+                borderColor={isInvalid ? "var(--delete-color)" : "var(--border-color)"}
+                aria-invalid={isInvalid}
                 onChange={e => setText(e.target.value)}
                 onBlur={() => {
                     if (isInvalid) return;
                     const next = parse(String(text));
-                    if (next !== (value ?? null)) article.updateExtension({ [name]: next });
+                    if (next !== (value ?? null)) onChange({ [name]: next });
                 }}
             />
         </Box>
@@ -43,9 +49,9 @@ const ExtensionField: React.FC<{
 };
 
 /** Garmin activities of this sport around the post's date */
-const GarminPicker: React.FC<{ article: ArticleInstance; sport: string }> = ({ article, sport }) => {
-    const date = article.def.extension?.date;
-    const selected = article.def.extension?.garmin_id;
+const GarminPicker: React.FC<{ extension: Extension; onChange: OnChange; sport: string }> = ({ extension, onChange, sport }) => {
+    const date = extension.date;
+    const selected = extension.garmin_id;
     const [options, setOptions] = useState<SportStats[] | null>(null);
 
     useEffect(() => {
@@ -63,7 +69,7 @@ const GarminPicker: React.FC<{ article: ArticleInstance; sport: string }> = ({ a
             {options === null ? <Text fontSize="sm">Loading…</Text> : (
                 <select
                     value={selected ?? ""}
-                    onChange={e => article.updateExtension({ garmin_id: e.target.value ? Number(e.target.value) : null })}
+                    onChange={e => onChange({ garmin_id: e.target.value ? Number(e.target.value) : null })}
                     style={selectStyle}
                 >
                     <option value="">— none —</option>
@@ -79,8 +85,11 @@ const GarminPicker: React.FC<{ article: ArticleInstance; sport: string }> = ({ a
     );
 };
 
-export const VlogSettings: React.FC<{ article: ArticleInstance }> = ({ article }) => {
-    const ext = article.def.extension ?? {};
+/** The vlog fields of an activity post: what it is, its video, and the
+ * Garmin activity or recipe it is about. `onChange` gets the changed keys. */
+export const VlogSettings: React.FC<{ extension?: Extension | null; onChange: OnChange }> = ({ extension, onChange }) => {
+    const ext = extension ?? {};
+    const field = { extension: ext, onChange };
     const sport = sportOf(ext.type);
 
     return (
@@ -89,16 +98,16 @@ export const VlogSettings: React.FC<{ article: ArticleInstance }> = ({ article }
                 <Text fontSize="sm" mb={1}>Activity</Text>
                 <select
                     value={ext.type ?? ""}
-                    onChange={e => article.updateExtension({ type: e.target.value || null })}
+                    onChange={e => onChange({ type: e.target.value || null })}
                     style={selectStyle}
                 >
                     <option value="">— none —</option>
                     {ACTIVITY_TYPES.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
                 </select>
             </Box>
-            <ExtensionField article={article} label="Date" name="date" type="date" />
+            <ExtensionField {...field} label="Date" name="date" type="date" />
             <ExtensionField
-                article={article}
+                {...field}
                 label="YouTube video"
                 name="youtube"
                 placeholder="https://youtu.be/…"
@@ -107,9 +116,9 @@ export const VlogSettings: React.FC<{ article: ArticleInstance }> = ({ article }
 
             {sport && (
                 <>
-                    <GarminPicker article={article} sport={sport.key} />
+                    <GarminPicker {...field} sport={sport.key} />
                     <ExtensionField
-                        article={article}
+                        {...field}
                         label="Weight (kg)"
                         name="weight"
                         type="number"
@@ -122,7 +131,7 @@ export const VlogSettings: React.FC<{ article: ArticleInstance }> = ({ article }
             {ext.type === "cooking" && (
                 <Stack mt={3} gap={1}>
                     <Text fontSize="sm">Recipe {ext.recipe_id ? `#${ext.recipe_id}` : "— none —"}</Text>
-                    <RecipeSearch selectedId={ext.recipe_id} onSelect={id => article.updateExtension({ recipe_id: id })} />
+                    <RecipeSearch selectedId={ext.recipe_id} onSelect={id => onChange({ recipe_id: id })} />
                 </Stack>
             )}
         </>

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { HashRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import {
   ChakraProvider,
@@ -129,6 +130,8 @@ import ClimateMap from './components/scratch/ClimateMap';
 import CrewSleep from './components/scratch/CrewSleep';
 import { Toaster } from './components/ui/toaster';
 import './App.css';
+
+const VlogStudio = lazy(() => import('./vlog/VlogStudio'));
 
 const system = createSystem(defaultConfig);
 
@@ -333,6 +336,8 @@ function App() {
             <MusicPlayerProvider>
               <Routes>
                 <Route path="/share/article" element={<StandaloneArticleView />} />
+                {/* The vlog in its own theme, see vlog/VlogStudio.tsx */}
+                <Route path="/vlog-studio/*" element={<Suspense fallback={null}><VlogStudio /></Suspense>} />
                 <Route path="/*" element={<MainApp />} />
               </Routes>
             </MusicPlayerProvider>

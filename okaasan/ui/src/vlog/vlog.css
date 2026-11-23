@@ -1,0 +1,233 @@
+/*
+ * Vlog theme: the public site and the Vlog Studio.
+ *
+ * Every colour the vlog uses is a --vlog-* variable defined here, once for
+ * light and once for dark (.dark is set on <html> by next-themes). Components
+ * use var(--vlog-...) only; charts read the same variables (see theme.ts).
+ *
+ * Everything is scoped to .vlog, so loading this file inside okaasan (the
+ * studio) changes nothing outside the studio.
+ */
+
+.vlog {
+  /* Surfaces */
+  --vlog-bg: #ffffff;
+  --vlog-surface: #f5f7fa;
+  --vlog-surface-raised: #ffffff;
+  --vlog-hover: rgba(27, 36, 48, 0.05);
+
+  /* Text */
+  --vlog-text: #1b2430;
+  --vlog-text-muted: #5f6b7a;
+  --vlog-text-faint: #8a95a3;
+
+  /* Lines */
+  --vlog-border: #e1e6ed;
+  --vlog-border-strong: #c9d1dc;
+
+  /* Accent: links, active nav, primary buttons, the chart series */
+  --vlog-accent: #2a78d6;
+  --vlog-accent-hover: #1f63b5;
+  --vlog-accent-contrast: #ffffff;
+  --vlog-accent-soft: #e6f0fb;
+
+  /* Badges: one pair per activity type, plus post states */
+  --vlog-badge-running-bg: #e6f0fb;
+  --vlog-badge-running-fg: #1f5fae;
+  --vlog-badge-cooking-bg: #fdeedd;
+  --vlog-badge-cooking-fg: #a84d0b;
+  --vlog-badge-new-bg: var(--vlog-accent);
+  --vlog-badge-new-fg: var(--vlog-accent-contrast);
+  --vlog-badge-draft-bg: #fff2c2;
+  --vlog-badge-draft-fg: #765600;
+
+  /* Studio: the bar that marks the editing tools */
+  --vlog-studio-bg: #fff8e1;
+  --vlog-studio-border: #f0d68a;
+  --vlog-studio-text: #5c4400;
+  --vlog-danger: #c53030;
+
+  /* Charts */
+  --vlog-chart-series: var(--vlog-accent);
+  --vlog-chart-grid: #e8ecf1;
+  --vlog-chart-axis: #5f6b7a;
+
+  --vlog-radius: 8px;
+  --vlog-radius-sm: 6px;
+}
+
+.dark .vlog {
+  --vlog-bg: #0f141b;
+  --vlog-surface: #161d27;
+  --vlog-surface-raised: #1c2531;
+  --vlog-hover: rgba(255, 255, 255, 0.06);
+
+  --vlog-text: #e6ebf1;
+  --vlog-text-muted: #9aa6b5;
+  --vlog-text-faint: #6f7b8b;
+
+  --vlog-border: #2a3441;
+  --vlog-border-strong: #3a4656;
+
+  --vlog-accent: #3987e5;
+  --vlog-accent-hover: #5b9cec;
+  --vlog-accent-contrast: #ffffff;
+  --vlog-accent-soft: #17304d;
+
+  --vlog-badge-running-bg: #17304d;
+  --vlog-badge-running-fg: #8fbcf2;
+  --vlog-badge-cooking-bg: #3d2a17;
+  --vlog-badge-cooking-fg: #f3a865;
+  --vlog-badge-draft-bg: #3a3115;
+  --vlog-badge-draft-fg: #f0cf6b;
+
+  --vlog-studio-bg: #2a2410;
+  --vlog-studio-border: #5a4a18;
+  --vlog-studio-text: #f0cf6b;
+  --vlog-danger: #fc8181;
+
+  --vlog-chart-grid: #252e3a;
+  --vlog-chart-axis: #9aa6b5;
+}
+
+/*
+ * Posts embed okaasan components (article blocks, the recipe card), which are
+ * styled with okaasan's variables and Chakra's tokens. Point those at the vlog
+ * palette so embedded content matches. Content-specific colours (nutrition
+ * facts, callout panels) keep okaasan's own light/dark values.
+ */
+.vlog {
+  --card-bg: var(--vlog-surface);
+  --card-bg-raised: var(--vlog-surface-raised);
+  --surface-muted: var(--vlog-surface);
+  --input-bg: var(--vlog-surface-raised);
+  --border-color: var(--vlog-border);
+  --panel-border: var(--vlog-border);
+  --muted-text: var(--vlog-text-muted);
+  --empty-text: var(--vlog-text-faint);
+  --heading-color: var(--vlog-text);
+  --hover-bg: var(--vlog-hover);
+  --block-hover: var(--vlog-hover);
+  --icon-color: var(--vlog-accent);
+
+  --chakra-colors-bg: var(--vlog-bg);
+  --chakra-colors-bg-subtle: var(--vlog-surface);
+  --chakra-colors-bg-muted: var(--vlog-surface);
+  --chakra-colors-bg-panel: var(--vlog-surface-raised);
+  --chakra-colors-fg: var(--vlog-text);
+  --chakra-colors-fg-muted: var(--vlog-text-muted);
+  --chakra-colors-fg-subtle: var(--vlog-text-faint);
+  --chakra-colors-border: var(--vlog-border);
+  --chakra-colors-border-muted: var(--vlog-border);
+
+  background: var(--vlog-bg);
+  color: var(--vlog-text);
+  min-height: 100vh;
+}
+
+/* ---- Shared pieces ---------------------------------------------------- */
+
+.vlog a { color: inherit; text-decoration: none; }
+.vlog a.vlog-link, .vlog .vlog-link { color: var(--vlog-accent); }
+.vlog a.vlog-link:hover { color: var(--vlog-accent-hover); }
+
+.vlog-muted { color: var(--vlog-text-muted); }
+
+.vlog .vlog-nav-link { color: var(--vlog-text-muted); }
+.vlog .vlog-nav-link:hover { color: var(--vlog-text); }
+.vlog .vlog-nav-link.active { color: var(--vlog-text); font-weight: 600; }
+
+.vlog-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+  background: var(--vlog-badge-bg, var(--vlog-surface));
+  color: var(--vlog-badge-fg, var(--vlog-text-muted));
+}
+.vlog-badge[data-kind="running"] { --vlog-badge-bg: var(--vlog-badge-running-bg); --vlog-badge-fg: var(--vlog-badge-running-fg); }
+.vlog-badge[data-kind="cooking"] { --vlog-badge-bg: var(--vlog-badge-cooking-bg); --vlog-badge-fg: var(--vlog-badge-cooking-fg); }
+.vlog-badge[data-kind="new"]     { --vlog-badge-bg: var(--vlog-badge-new-bg);     --vlog-badge-fg: var(--vlog-badge-new-fg); }
+.vlog-badge[data-kind="draft"]   { --vlog-badge-bg: var(--vlog-badge-draft-bg);   --vlog-badge-fg: var(--vlog-badge-draft-fg); }
+
+.vlog-card {
+  background: var(--vlog-surface-raised);
+  border: 1px solid var(--vlog-border);
+  border-radius: var(--vlog-radius);
+}
+
+.vlog-stat {
+  border: 1px solid var(--vlog-border);
+  border-radius: var(--vlog-radius-sm);
+  padding: 8px 12px;
+}
+
+.vlog-row { border-radius: var(--vlog-radius); }
+.vlog-row:hover { background: var(--vlog-hover); }
+
+.vlog-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  font-size: 0.875rem;
+  border-radius: var(--vlog-radius-sm);
+  border: 1px solid var(--vlog-border-strong);
+  background: transparent;
+  color: var(--vlog-text);
+  cursor: pointer;
+}
+.vlog-button:hover { background: var(--vlog-hover); }
+.vlog-button:disabled { opacity: 0.5; cursor: default; }
+.vlog-button[data-variant="primary"] {
+  background: var(--vlog-accent);
+  border-color: var(--vlog-accent);
+  color: var(--vlog-accent-contrast);
+}
+.vlog-button[data-variant="primary"]:hover { background: var(--vlog-accent-hover); }
+
+.vlog-banner {
+  padding: 8px 12px;
+  border-radius: var(--vlog-radius-sm);
+  background: var(--vlog-surface);
+  font-size: 0.875rem;
+}
+
+/* Form controls of the studio. VlogSettings uses okaasan's --input-bg and
+   --border-color instead, so it also fits the okaasan editor; inside .vlog
+   those point at the vlog palette (above). */
+.vlog-input {
+  width: 100%;
+  font-size: 0.875rem;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--vlog-border-strong);
+  background: var(--vlog-surface-raised);
+  color: var(--vlog-text);
+}
+.vlog-input:focus-visible {
+  outline: 2px solid var(--vlog-accent);
+  outline-offset: -1px;
+}
+.vlog-input[aria-invalid="true"] { border-color: var(--vlog-danger); }
+
+/* ---- Studio ----------------------------------------------------------- */
+
+.vlog-studio-bar {
+  background: var(--vlog-studio-bg);
+  border-bottom: 1px solid var(--vlog-studio-border);
+  color: var(--vlog-studio-text);
+  font-size: 0.875rem;
+}
+
+.vlog-panel {
+  background: var(--vlog-surface);
+  border: 1px solid var(--vlog-border);
+  border-radius: var(--vlog-radius);
+  padding: 16px;
+}
+
+.vlog-error { color: var(--vlog-danger); font-size: 0.875rem; }

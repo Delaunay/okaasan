@@ -2,13 +2,8 @@
 // hover tooltips, one y axis per chart.
 import React, { useMemo } from 'react';
 import VegaPlot from '../components/health/VegaPlot';
-import { useColorMode } from '@/components/ui/color-mode';
 import { formatDuration } from './vlog';
-
-function useSeriesColor() {
-    const { colorMode } = useColorMode();
-    return colorMode === 'dark' ? '#3987e5' : '#2a78d6';
-}
+import { useVlogChartColors, vegaAxisConfig } from './theme';
 
 // Vega expression turning seconds into m:ss
 const MMSS = "floor(datum.value / 60) + ':' + (datum.value % 60 < 10 ? '0' : '') + floor(datum.value % 60)";
@@ -28,7 +23,9 @@ export const TrendChart: React.FC<{
     duration?: boolean;
     zero?: boolean;
 }> = ({ points, unit, duration, zero = false }) => {
-    const color = useSeriesColor();
+    const colors = useVlogChartColors();
+    const color = colors.series;
+    const config = useMemo(() => vegaAxisConfig(colors), [colors]);
     const spec = useMemo(() => ({
         $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
         width: 'container',
@@ -47,7 +44,7 @@ export const TrendChart: React.FC<{
                 // The unit is in the chart heading
                 title: null,
                 scale: { zero, reverse: !!duration },
-                axis: { gridOpacity: 0.4, tickCount: 4, minExtent: 40, ...(duration ? { labelExpr: MMSS } : {}) },
+                axis: { tickCount: 4, minExtent: 40, ...(duration ? { labelExpr: MMSS } : {}) },
             },
             tooltip: [
                 { field: 'date', title: 'Date' },
@@ -61,12 +58,14 @@ export const TrendChart: React.FC<{
         ],
     }), [points, unit, duration, zero, color]);
 
-    return <VegaPlot spec={spec} height="200px" />;
+    return <VegaPlot spec={spec} height="200px" configOverrides={config} />;
 };
 
 /** Heart rate during one activity */
 export const HeartRateChart: React.FC<{ samples: Array<[number, number]> }> = ({ samples }) => {
-    const color = useSeriesColor();
+    const colors = useVlogChartColors();
+    const color = colors.series;
+    const config = useMemo(() => vegaAxisConfig(colors), [colors]);
     const spec = useMemo(() => ({
         $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
         width: 'container',
@@ -75,7 +74,7 @@ export const HeartRateChart: React.FC<{ samples: Array<[number, number]> }> = ({
         data: { values: samples.map(([t, bpm]) => ({ t, bpm, time: formatDuration(t) || '0:00' })) },
         encoding: {
             x: { field: 't', type: 'quantitative', title: 'Time', axis: { labelExpr: MMSS, grid: false, tickCount: 6 } },
-            y: { field: 'bpm', type: 'quantitative', title: 'bpm', scale: { zero: false }, axis: { gridOpacity: 0.4, tickCount: 4 } },
+            y: { field: 'bpm', type: 'quantitative', title: 'bpm', scale: { zero: false }, axis: { tickCount: 4 } },
         },
         layer: [
             { mark: { type: 'line', color, strokeWidth: 2, interpolate: 'monotone' } },
@@ -92,5 +91,5 @@ export const HeartRateChart: React.FC<{ samples: Array<[number, number]> }> = ({
         ],
     }), [samples, color]);
 
-    return <VegaPlot spec={spec} height="220px" />;
+    return <VegaPlot spec={spec} height="220px" configOverrides={config} />;
 };

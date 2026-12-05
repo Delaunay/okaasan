@@ -9,6 +9,7 @@ import {
   Activity, Shield, Monitor, Tv, Copy, RefreshCw, ExternalLink, FolderSync, Database,
 } from 'lucide-react';
 import { recipeAPI } from '../../services/api';
+import { copyText } from '../../utils/clipboard';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -643,9 +644,11 @@ const ServicesPanel: FC<{ services: ServiceInfo[]; computerId: string; onRefresh
       `Public Key: ${rustdeskConfig.public_key}`,
       rustdeskConfig.api_server ? `API Server: ${rustdeskConfig.api_server}` : '',
     ].filter(Boolean).join('\n');
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    void copyText(text).then(ok => {
+      if (!ok) return;
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
   };
 
   const statusColor = (s: string) =>

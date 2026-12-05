@@ -16,6 +16,7 @@ import {
 } from '@chakra-ui/react';
 import { recipeAPI, imagePath } from '../../services/api';
 import type { RecipeData } from '../../services/type';
+import { usePlan, PlanCardControls, PlanBar, GroceryListPanel } from './RecipePlan';
 
 // Component filter states
 type ComponentFilter = 'all' | 'components' | 'dishes';
@@ -83,6 +84,14 @@ const RecipeList = () => {
   const navigate = useNavigate();
   const isStatic = recipeAPI.isStaticMode();
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const plan = usePlan();
+  // Plan mode is kept per tab so coming back from a recipe page keeps it on.
+  const [planMode, setPlanModeState] = useState(() => sessionStorage.getItem('recipe_plan_mode') === '1');
+  const [showGrocery, setShowGrocery] = useState(false);
+  const setPlanMode = (on: boolean) => {
+    sessionStorage.setItem('recipe_plan_mode', on ? '1' : '0');
+    setPlanModeState(on);
+  };
 
   // Source filter chip counts: server-reported totals when available (live mode),
   // falling back to counting whatever's currently loaded (static mode).
@@ -363,6 +372,13 @@ const RecipeList = () => {
 
 
 
+  const planUI = (
+    <>
+      {planMode && <PlanBar plan={plan} onOpen={() => setShowGrocery(true)} />}
+      {showGrocery && <GroceryListPanel plan={plan} onClose={() => setShowGrocery(false)} />}
+    </>
+  );
+
   if (loading) {
     return (
       <Box textAlign="center" py={10}>
@@ -429,6 +445,7 @@ const RecipeList = () => {
             </Button>
           </Box>
         </VStack>
+        {planUI}
       </Box>
     );
   }
@@ -460,11 +477,20 @@ const RecipeList = () => {
                 {hasMore && !isStatic ? ' · scroll for more' : ''}
               </Text>
             </HStack>
-            {!isStatic && (
-              <Button colorScheme="blue" onClick={() => navigate('/create')}>
-                Create New Recipe
+            <HStack gap={2}>
+              <Button
+                variant={planMode ? 'solid' : 'outline'}
+                colorScheme="blue"
+                onClick={() => setPlanMode(!planMode)}
+              >
+                {planMode ? 'Done planning' : 'Plan'}
               </Button>
-            )}
+              {!isStatic && (
+                <Button colorScheme="blue" onClick={() => navigate('/create')}>
+                  Create New Recipe
+                </Button>
+              )}
+            </HStack>
           </HStack>
 
           <HStack justify="space-between" width="100%">
@@ -478,6 +504,7 @@ const RecipeList = () => {
         <SimpleGrid columns={{ base: 1, sm: 2, md: 3, lg: 4, xl: 5, '2xl': 6 }} gap={4}>
           {filteredRecipes.map((recipe) => (
             <RouterLink
+              key={recipe.id}
               to={`/recipes/${recipe.id}`}
               onClick={() => {
                 // Save scroll position before navigating
@@ -485,9 +512,9 @@ const RecipeList = () => {
               }}
             >
               <Box
-                key={recipe.id}
                 borderWidth="1px"
                 borderRadius="lg"
+                borderColor={planMode && plan.countOf(recipe.id) > 0 ? 'blue.500' : undefined}
                 overflow="hidden"
                 bg="bg"
                 shadow="sm"
@@ -503,6 +530,7 @@ const RecipeList = () => {
               >
                 {/* Recipe Image - Square */}
                 <Box position="relative" width="100%" paddingBottom="100%" overflow="hidden">
+                  {planMode && <PlanCardControls recipe={recipe} plan={plan} />}
                   {recipe.images && recipe.images.length > 0 ? (
                     <Image
                       src={imagePath(recipe.images[0])}
@@ -595,6 +623,7 @@ const RecipeList = () => {
           </Box>
         )}
       </VStack>
+      {planUI}
     </Box>
   );
 };

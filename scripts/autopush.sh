@@ -9,6 +9,14 @@ if [ -z "$REPO_PATH" ]; then
 fi
 
 cd "$REPO_PATH" || { echo "Repository path not found: $REPO_PATH"; exit 1; }
+
+# Flush SQLite WAL files into the main .db files; *-wal is gitignored,
+# so without this recent changes never get committed.
+for db in "$REPO_PATH"/*.db; do
+    [ -f "$db" ] || continue
+    sqlite3 "$db" "PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null || echo "checkpoint failed: $db"
+done
+
 git add --all
 
 # Only commit if there are staged changes

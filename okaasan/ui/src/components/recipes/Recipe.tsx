@@ -1149,7 +1149,14 @@ const IngredientItem: FC<IngredientItemProps> = ({
                 : null;
               return to ? (
                 <RouterLink to={to} style={{ textDecoration: 'none' }}>
-                  <Text color="blue.600" _hover={{ textDecoration: 'underline' }}>
+                  <Text
+                    color="fg"
+                    textDecoration="underline"
+                    textDecorationColor="border.emphasized"
+                    textUnderlineOffset="3px"
+                    transition="text-decoration-color 0.15s"
+                    _hover={{ textDecorationColor: 'fg' }}
+                  >
                     {ingredient.name}
                   </Text>
                 </RouterLink>
